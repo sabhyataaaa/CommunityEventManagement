@@ -1,0 +1,29 @@
+<Project>
+  <!--
+    Directory.Build.targets — solution-wide MSBuild targets file.
+    Auto-imported by every project in the solution.
+
+    KillPreviousProcess target:
+      • Scoped to Web project only via Condition on MSBuildProjectName
+      • BeforeTargets="Build" fires BEFORE the entire Build chain —
+        specifically before ResolveProjectReferences copies dependency DLLs
+        into Web/bin/ (which is when MSB3027 lock errors occur)
+      • Delegates to pre-build.ps1 to avoid quoting issues in inline commands
+      • pre-build.ps1 uses Process.Kill(tree) + WaitForExit for reliable cleanup
+  -->
+
+  <Target Name="KillPreviousProcess"
+          BeforeTargets="Build"
+          Condition="'$(MSBuildProjectName)' == 'CommunityEventManagement.Web'">
+
+    <Message Text="━━━ [PreBuild] Checking for running Web process..." Importance="high" />
+
+    <Exec
+      Command="powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)pre-build.ps1&quot;"
+      IgnoreExitCode="true"
+      StandardOutputImportance="high"
+      StandardErrorImportance="low" />
+
+  </Target>
+
+</Project>

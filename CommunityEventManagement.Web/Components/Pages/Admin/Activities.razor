@@ -1,0 +1,153 @@
+@page "/admin/activities"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject IActivityService ActivityService
+
+<PageTitle>Activities — Admin</PageTitle>
+
+<div class="container">
+    <div class="breadcrumb-bar">
+        <a href="/admin/dashboard"><i class="bi bi-grid-fill me-1"></i>Admin Dashboard</a>
+        <span class="sep">/</span>
+        <span class="current">Activities</span>
+    </div>
+    <div class="page-header">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+            <div>
+                <h1><i class="bi bi-lightning-fill me-2"></i>Activities</h1>
+                <p>Manage activity types for events</p>
+            </div>
+            <button class="btn btn-primary" @onclick="() => ShowForm(null)">
+                <i class="bi bi-plus-lg me-1"></i>New Activity
+            </button>
+        </div>
+    </div>
+
+    <AlertMessage @ref="_alert" />
+    <ConfirmDialog @ref="_confirm" Title="Delete Activity" Message="Delete this activity?"
+                   OnConfirmed="ConfirmDelete" />
+
+    @if (_showForm)
+    {
+        <div class="glass-card p-4 mb-4 fade-in">
+            <h5 class="section-title">@(_editId.HasValue ? "Edit Activity" : "Add Activity")</h5>
+            <EditForm Model="_form" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Activity Name *</label>
+                        <InputText class="form-control" @bind-Value="_form.ActivityName" />
+                        <ValidationMessage For="() => _form.ActivityName" class="text-danger" style="font-size:0.78rem;" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Type *</label>
+                        <InputSelect class="form-select" @bind-Value="_form.ActivityType">
+                            @foreach (var t in Enum.GetValues<ActivityType>())
+                            {
+                                <option value="@t">@t</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Description</label>
+                        <InputTextArea class="form-control" rows="2" @bind-Value="_form.Description" />
+                    </div>
+                    <div class="col-12 d-flex gap-2 justify-content-end">
+                        <button type="button" class="btn btn-secondary" @onclick="() => _showForm = false">Cancel</button>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Save</button>
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (_loading) { <LoadingSpinner /> }
+    else if (!_activities.Any())
+    {
+        <div class="empty-state"><div class="empty-icon"><i class="bi bi-lightning-charge"></i></div><h5>No activities yet</h5></div>
+    }
+    else
+    {
+        <div class="table-responsive glass-card p-0 fade-in">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr><th>Name</th><th>Type</th><th>Description</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in _activities)
+                    {
+                        <tr>
+                            <td class="fw-bold" style="font-size:0.875rem;">@a.ActivityName</td>
+                            <td><span class="badge badge-registered">@a.ActivityType</span></td>
+                            <td class="text-muted" style="font-size:0.82rem;">@(a.Description?.Length > 60 ? a.Description[..60] + "…" : a.Description ?? "—")</td>
+                            <td>
+                                <div class="d-flex gap-1">
+                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => ShowForm(a)"><i class="bi bi-pencil"></i></button>
+                                    <button class="btn btn-sm btn-danger" @onclick="() => AskDelete(a.ActivityId)"><i class="bi bi-trash"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _loading = true, _showForm;
+    private Guid? _editId;
+    private List<ActivityDetailDto> _activities = [];
+    private CreateActivityDto _form = new();
+    private Guid _deleteId;
+    private AlertMessage _alert = null!;
+    private ConfirmDialog _confirm = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _activities = (await ActivityService.GetAllActivitiesAsync()).ToList();
+        _loading = false;
+    }
+
+    void ShowForm(ActivityDetailDto? a)
+    {
+        if (a == null) { _editId = null; _form = new(); }
+        else { _editId = a.ActivityId; _form = new CreateActivityDto { ActivityName = a.ActivityName, ActivityType = a.ActivityType, Description = a.Description }; }
+        _showForm = true;
+    }
+
+    async Task Save()
+    {
+        try
+        {
+            if (_editId.HasValue)
+            {
+                var updated = await ActivityService.UpdateActivityAsync(_editId.Value, _form);
+                var idx = _activities.FindIndex(a => a.ActivityId == _editId);
+                if (idx >= 0) _activities[idx] = updated;
+                _alert.Show("Activity updated.", "success");
+            }
+            else
+            {
+                var created = await ActivityService.CreateActivityAsync(_form);
+                _activities.Add(created);
+                _alert.Show("Activity created.", "success");
+            }
+            _showForm = false;
+        }
+        catch (Exception ex) { _alert.Show(ex.Message, "danger"); }
+    }
+
+    void AskDelete(Guid id) { _deleteId = id; _confirm.Show(); }
+
+    async Task ConfirmDelete()
+    {
+        try
+        {
+            await ActivityService.DeleteActivityAsync(_deleteId);
+            _activities.RemoveAll(a => a.ActivityId == _deleteId);
+            _alert.Show("Activity deleted.", "success");
+        }
+        catch (Exception ex) { _alert.Show(ex.Message, "danger"); }
+    }
+}

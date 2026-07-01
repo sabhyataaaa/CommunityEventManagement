@@ -1,0 +1,11 @@
+<div class="spinner-container">
+    <div class="spinner-ring"></div>
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <span class="ms-3 text-muted">@Message</span>
+    }
+</div>
+
+@code {
+    [Parameter] public string Message { get; set; } = "Loading...";
+}

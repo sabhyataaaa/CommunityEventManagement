@@ -1,0 +1,173 @@
+@page "/admin/venues"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject IVenueService VenueService
+
+<PageTitle>Venues — Admin</PageTitle>
+
+<div class="container">
+    <div class="breadcrumb-bar">
+        <a href="/admin/dashboard"><i class="bi bi-grid-fill me-1"></i>Admin Dashboard</a>
+        <span class="sep">/</span>
+        <span class="current">Venues</span>
+    </div>
+    <div class="page-header">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+            <div>
+                <h1><i class="bi bi-building me-2"></i>Venues</h1>
+                <p>Manage event venues and their capacities</p>
+            </div>
+            <button class="btn btn-primary" @onclick="() => ShowForm(null)">
+                <i class="bi bi-plus-lg me-1"></i>New Venue
+            </button>
+        </div>
+    </div>
+
+    <AlertMessage @ref="_alert" />
+    <ConfirmDialog @ref="_confirm" Title="Delete Venue" Message="Delete this venue?"
+                   OnConfirmed="ConfirmDelete" />
+
+    <!-- Inline Create/Edit Form -->
+    @if (_showForm)
+    {
+        <div class="glass-card p-4 mb-4 fade-in">
+            <h5 class="section-title">@(_editId.HasValue ? "Edit Venue" : "Add New Venue")</h5>
+            <EditForm Model="_form" OnValidSubmit="SaveVenue">
+                <DataAnnotationsValidator />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Venue Name *</label>
+                        <InputText class="form-control" @bind-Value="_form.VenueName" />
+                        <ValidationMessage For="() => _form.VenueName" class="text-danger" style="font-size:0.78rem;" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Capacity *</label>
+                        <InputNumber class="form-control" @bind-Value="_form.Capacity" />
+                        <ValidationMessage For="() => _form.Capacity" class="text-danger" style="font-size:0.78rem;" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Address *</label>
+                        <InputText class="form-control" @bind-Value="_form.Address" />
+                        <ValidationMessage For="() => _form.Address" class="text-danger" style="font-size:0.78rem;" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Contact Person</label>
+                        <InputText class="form-control" @bind-Value="_form.ContactPerson" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Phone</label>
+                        <InputText class="form-control" @bind-Value="_form.PhoneNumber" />
+                    </div>
+                    <div class="col-12 d-flex gap-2 justify-content-end">
+                        <button type="button" class="btn btn-secondary" @onclick="() => _showForm = false">Cancel</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-1"></i>Save
+                        </button>
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (_loading) { <LoadingSpinner /> }
+    else if (!_venues.Any())
+    {
+        <div class="empty-state">
+            <div class="empty-icon"><i class="bi bi-building-x"></i></div>
+            <h5>No venues yet</h5>
+        </div>
+    }
+    else
+    {
+        <div class="row g-3 fade-in">
+            @foreach (var v in _venues)
+            {
+                <div class="col-md-6 col-lg-4">
+                    <div class="glass-card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h6 class="fw-bold mb-0">@v.VenueName</h6>
+                            <div class="d-flex gap-1">
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => ShowForm(v)">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => AskDelete(v.VenueId)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="text-muted mb-1" style="font-size:0.82rem;">
+                            <i class="bi bi-geo-alt me-1"></i>@v.Address
+                        </div>
+                        <div class="text-muted mb-1" style="font-size:0.82rem;">
+                            <i class="bi bi-people me-1"></i>Capacity: <strong class="text-accent">@v.Capacity</strong>
+                        </div>
+                        @if (!string.IsNullOrEmpty(v.ContactPerson))
+                        {
+                            <div class="text-muted" style="font-size:0.82rem;">
+                                <i class="bi bi-person me-1"></i>@v.ContactPerson &bull; @v.PhoneNumber
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private bool _loading = true, _showForm;
+    private Guid? _editId;
+    private List<VenueDetailDto> _venues = [];
+    private CreateVenueDto _form = new();
+    private Guid _deleteId;
+    private AlertMessage _alert = null!;
+    private ConfirmDialog _confirm = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _venues = (await VenueService.GetAllVenuesAsync()).ToList();
+        _loading = false;
+    }
+
+    void ShowForm(VenueDetailDto? v)
+    {
+        if (v == null) { _editId = null; _form = new(); }
+        else { _editId = v.VenueId; _form = new CreateVenueDto { VenueName = v.VenueName, Address = v.Address, Capacity = v.Capacity, ContactPerson = v.ContactPerson, PhoneNumber = v.PhoneNumber }; }
+        _showForm = true;
+    }
+
+    async Task SaveVenue()
+    {
+        try
+        {
+            if (_editId.HasValue)
+            {
+                var updated = await VenueService.UpdateVenueAsync(_editId.Value, _form);
+                var idx = _venues.FindIndex(v => v.VenueId == _editId);
+                if (idx >= 0) _venues[idx] = updated;
+                _alert.Show("Venue updated.", "success");
+            }
+            else
+            {
+                var created = await VenueService.CreateVenueAsync(_form);
+                _venues.Add(created);
+                _alert.Show("Venue created.", "success");
+            }
+            _showForm = false;
+        }
+        catch (Exception ex) { _alert.Show(ex.Message, "danger"); }
+    }
+
+    void AskDelete(Guid id) { _deleteId = id; _confirm.Show(); }
+
+    async Task ConfirmDelete()
+    {
+        try
+        {
+            await VenueService.DeleteVenueAsync(_deleteId);
+            _venues.RemoveAll(v => v.VenueId == _deleteId);
+            _alert.Show("Venue deleted.", "success");
+        }
+        catch (Exception ex) { _alert.Show(ex.Message, "danger"); }
+    }
+}

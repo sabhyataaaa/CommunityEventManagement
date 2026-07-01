@@ -1,0 +1,99 @@
+@page "/my-events"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject IRegistrationService RegistrationService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>My Registrations — Community Events</PageTitle>
+
+<div class="container">
+    <div class="page-header">
+        <h1><i class="bi bi-bookmark-fill me-2"></i>My Registrations</h1>
+        <p>All events you have registered for</p>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingSpinner />
+    }
+    else if (!_registrations.Any())
+    {
+        <div class="empty-state">
+            <div class="empty-icon"><i class="bi bi-calendar-x"></i></div>
+            <h5>No registrations yet</h5>
+            <p>Find events and register to see them here.</p>
+            <a href="/events" class="btn btn-primary mt-3">Browse Events</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive glass-card p-0 fade-in">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Event</th>
+                        <th>Date</th>
+                        <th>Venue</th>
+                        <th>Registered On</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in _registrations)
+                    {
+                        <tr>
+                            <td>
+                                <a href="/events/@r.EventId" class="fw-bold">@r.EventName</a>
+                            </td>
+                            <td class="text-muted" style="font-size:0.85rem;">@r.EventDate.ToString("MMM d, yyyy")</td>
+                            <td class="text-muted" style="font-size:0.85rem;">—</td>
+                            <td class="text-muted" style="font-size:0.85rem;">@r.RegistrationDate.ToString("MMM d, yyyy")</td>
+                            <td>
+                                <span class="badge badge-@r.Status.ToString().ToLower()">@r.Status</span>
+                            </td>
+                            <td>
+                                @if (r.Status == Domain.Enums.RegistrationStatus.Registered)
+                                {
+                                    <button class="btn btn-sm btn-danger"
+                                            @onclick="() => CancelReg(r.RegistrationId)">
+                                        Cancel
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <AlertMessage @ref="_alert" />
+</div>
+
+@code {
+    private bool _loading = true;
+    private List<RegistrationDetailDto> _registrations = [];
+    private AlertMessage _alert = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        var idClaim = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (Guid.TryParse(idClaim, out var pid))
+            _registrations = (await RegistrationService.GetParticipantRegistrationsAsync(pid)).ToList();
+        _loading = false;
+    }
+
+    async Task CancelReg(Guid id)
+    {
+        try
+        {
+            await RegistrationService.CancelRegistrationAsync(id);
+            var r = _registrations.First(x => x.RegistrationId == id);
+            _registrations.Remove(r);
+            _alert.Show("Registration cancelled.", "warning");
+        }
+        catch (Exception ex) { _alert.Show(ex.Message, "danger"); }
+    }
+}

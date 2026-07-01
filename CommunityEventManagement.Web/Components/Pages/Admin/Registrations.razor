@@ -1,0 +1,149 @@
+@page "/admin/registrations"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject IEventService EventService
+@inject IRegistrationService RegistrationService
+
+<PageTitle>Registrations — Admin</PageTitle>
+
+<div class="container">
+    <div class="breadcrumb-bar">
+        <a href="/admin/dashboard"><i class="bi bi-grid-fill me-1"></i>Admin Dashboard</a>
+        <span class="sep">/</span>
+        <span class="current">Registrations</span>
+    </div>
+    <div class="page-header">
+        <h1><i class="bi bi-clipboard-check-fill me-2"></i>Registrations</h1>
+        <p>Manage event registrations and check-ins</p>
+    </div>
+
+    <AlertMessage @ref="_alert" />
+
+    <!-- Event selector -->
+    <div class="glass-card p-3 mb-4">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label">Select Event</label>
+                <select class="form-select" @bind="_selectedEventId" @bind:after="LoadRegistrations">
+                    <option value="">— Choose an event —</option>
+                    @foreach (var ev in _events)
+                    {
+                        <option value="@ev.EventId">@ev.EventName (@ev.EventDate.ToString("MMM d, yyyy"))</option>
+                    }
+                </select>
+            </div>
+            @if (_stats != null)
+            {
+                <div class="col-md-6 d-flex gap-3">
+                    <div class="text-center">
+                        <div class="fw-bold text-accent fs-5">@_stats.TotalRegistrations</div>
+                        <div class="text-muted" style="font-size:0.78rem;">Total</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="fw-bold" style="color:var(--success);font-size:1.25rem;">@_stats.CheckedIn</div>
+                        <div class="text-muted" style="font-size:0.78rem;">Checked In</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="fw-bold" style="color:var(--danger);font-size:1.25rem;">@_stats.Cancelled</div>
+                        <div class="text-muted" style="font-size:0.78rem;">Cancelled</div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (_loadingRegs) { <LoadingSpinner /> }
+    else if (_registrations.Any())
+    {
+        <div class="table-responsive glass-card p-0 fade-in">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Participant</th>
+                        <th>Email</th>
+                        <th>Registered On</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in _registrations)
+                    {
+                        <tr>
+                            <td class="fw-bold" style="font-size:0.875rem;">@r.ParticipantName</td>
+                            <td class="text-muted" style="font-size:0.82rem;">@r.ParticipantEmail</td>
+                            <td class="text-muted" style="font-size:0.82rem;">@r.RegistrationDate.ToString("MMM d, yyyy")</td>
+                            <td><span class="badge badge-@r.Status.ToString().ToLower()">@r.Status</span></td>
+                            <td>
+                                <div class="d-flex gap-1">
+                                    @if (r.Status == Domain.Enums.RegistrationStatus.Registered)
+                                    {
+                                        <button class="btn btn-sm btn-success" @onclick="() => CheckIn(r.RegistrationId)" title="Check In">
+                                            <i class="bi bi-check-circle"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-danger" @onclick="() => Cancel(r.RegistrationId)" title="Cancel">
+                                            <i class="bi bi-x-circle"></i>
+                                        </button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_selectedEventId))
+    {
+        <div class="empty-state">
+            <div class="empty-icon"><i class="bi bi-clipboard-x"></i></div>
+            <h5>No registrations for this event</h5>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _loadingRegs;
+    private string _selectedEventId = "";
+    private List<EventListDto> _events = [];
+    private List<RegistrationDetailDto> _registrations = [];
+    private RegistrationStatsDto? _stats;
+    private AlertMessage _alert = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _events = (await EventService.GetUpcomingEventsAsync()).OrderBy(e => e.EventDate).ToList();
+    }
+
+    async Task LoadRegistrations()
+    {
+        if (string.IsNullOrEmpty(_selectedEventId)) { _registrations.Clear(); _stats = null; return; }
+        _loadingRegs = true;
+        var eid = Guid.Parse(_selectedEventId);
+        _registrations = (await RegistrationService.GetEventRegistrationsAsync(eid)).ToList();
+        _stats = await RegistrationService.GetEventStatsAsync(eid);
+        _loadingRegs = false;
+    }
+
+    async Task CheckIn(Guid regId)
+    {
+        try
+        {
+            await RegistrationService.CheckInParticipantAsync(regId);
+            await LoadRegistrations();
+            _alert.Show("Participant checked in!", "success");
+        }
+        catch (Exception ex) { _alert.Show(ex.Message, "danger"); }
+    }
+
+    async Task Cancel(Guid regId)
+    {
+        try
+        {
+            await RegistrationService.CancelRegistrationAsync(regId);
+            await LoadRegistrations();
+            _alert.Show("Registration cancelled.", "warning");
+        }
+        catch (Exception ex) { _alert.Show(ex.Message, "danger"); }
+    }
+}

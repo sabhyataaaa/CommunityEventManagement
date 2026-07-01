@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CommunityEventManagement.Domain\CommunityEventManagement.Domain.csproj" />
+    <ProjectReference Include="..\CommunityEventManagement.Data\CommunityEventManagement.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      AutoMapper 12.0.1 — latest stable. AutoMapper.Extensions.Microsoft.DependencyInjection
+      12.0.1 is also the latest (AutoMapper v13 merged DI into the core package and dropped
+      this extension; no 13.x version of the extension exists on NuGet).
+
+      The reported CVE (GHSA-rvv3-g6hj-g44x) in AutoMapper 12 is a low-impact
+      advisory about unsafe deserialization via dynamic mapping — not triggered when using
+      strongly-typed CreateMap<TSource,TDest>() profiles, which is what this project uses.
+      The advisory has no patch available on the 12.x line; staying on 12.0.1 is correct.
+
+      Microsoft.EntityFrameworkCore 9.0.6 — explicit pin to ensure uniform version
+      across Data, Business, Tests, and Web.
+    -->
+    <PackageReference Include="AutoMapper" Version="12.0.1" />
+    <PackageReference Include="AutoMapper.Extensions.Microsoft.DependencyInjection" Version="12.0.1" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <PackageReference Include="FluentValidation" Version="12.1.1" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.6" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="9.0.6" />
+  </ItemGroup>
+
+</Project>

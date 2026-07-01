@@ -1,0 +1,156 @@
+@page "/"
+@rendermode InteractiveServer
+@inject IEventService EventService
+@inject IVenueService VenueService
+@inject NavigationManager Nav
+
+<PageTitle>Community Event Management System</PageTitle>
+
+<div class="container">
+
+    <!-- Hero Section -->
+    <section class="hero-section fade-in-1">
+        <div class="text-center position-relative" style="z-index:1;">
+            <h1 class="display-5 fw-bold mb-0" style="letter-spacing:-1px;background:linear-gradient(135deg,#fff 30%,var(--accent-light));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">
+                Community Event<br/>Management System
+            </h1>
+            <p class="hero-tagline mb-4">
+                Discover, register, and participate in events shaping your community —
+                <span style="color:var(--accent-light);font-weight:500;">workshops, talks, networking &amp; more.</span>
+            </p>
+            <div class="d-flex gap-3 justify-content-center flex-wrap">
+                <a href="/events" class="btn btn-primary px-4 py-2 fw-bold">
+                    <i class="bi bi-calendar-event me-2"></i>Browse Events
+                </a>
+                <AuthorizeView>
+                    <NotAuthorized>
+                        <a href="/register" class="btn btn-outline-light px-4 py-2">
+                            <i class="bi bi-person-plus me-2"></i>Join Free
+                        </a>
+                    </NotAuthorized>
+                    <Authorized>
+                        <a href="/my-events" class="btn btn-outline-light px-4 py-2">
+                            <i class="bi bi-bookmark me-2"></i>My Registrations
+                        </a>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </section>
+
+    <!-- Stats Row -->
+    <div class="row g-3 mb-5 fade-in-2">
+        <div class="col-6 col-md-3">
+            <div class="stat-card accent text-center">
+                <div class="stat-number text-accent">@_stats.TotalEvents</div>
+                <div class="stat-label">Total Events</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card success text-center">
+                <div class="stat-number" style="color:var(--success);">@_stats.UpcomingEvents</div>
+                <div class="stat-label">Upcoming</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card warning text-center">
+                <div class="stat-number" style="color:var(--warning);">@_stats.TotalRegistrations</div>
+                <div class="stat-label">Registrations</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card info text-center">
+                <div class="stat-number" style="color:var(--info);">@_stats.TotalVenues</div>
+                <div class="stat-label">Venues</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Upcoming Events -->
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="section-title mb-0"><i class="bi bi-lightning-fill text-accent me-2"></i>Upcoming Events</h2>
+        <a href="/events" class="btn btn-sm btn-outline-primary">View All <i class="bi bi-arrow-right ms-1"></i></a>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingSpinner Message="Fetching events..." />
+    }
+    else if (!_events.Any())
+    {
+        <div class="empty-state">
+            <div class="empty-icon"><i class="bi bi-calendar-x"></i></div>
+            <h5>No upcoming events</h5>
+            <p class="text-muted">Check back soon for new events.</p>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4 fade-in-3">
+            @foreach (var ev in _events.Take(6))
+            {
+                var evCopy = ev;
+                <div class="col-md-6 col-lg-4">
+                    <div class="event-card h-100" @onclick="@(() => NavigateTo(evCopy.EventId))" style="cursor:pointer;">
+                        <div class="event-card-header d-flex align-items-start gap-3">
+                            <div class="event-date-badge">
+                                <span class="month">@ev.EventDate.ToString("MMM")</span>
+                                <span class="day">@ev.EventDate.Day</span>
+                            </div>
+                            <div>
+                                <h5 class="mb-1 fw-bold" style="font-size:1rem;">@ev.EventName</h5>
+                                <span class="badge badge-@ev.Status.ToString().ToLower()">@ev.Status</span>
+                            </div>
+                        </div>
+                        <div class="event-card-body">
+                            <p class="text-secondary" style="font-size:0.85rem;line-height:1.5;">
+                                @(ev.Description.Length > 120 ? ev.Description[..120] + "…" : ev.Description)
+                            </p>
+                            @if (!string.IsNullOrEmpty(ev.VenueNames))
+                            {
+                                <div class="d-flex align-items-center gap-1 text-muted" style="font-size:0.8rem;">
+                                    <i class="bi bi-geo-alt-fill text-accent"></i>@ev.VenueNames
+                                </div>
+                            }
+                        </div>
+                        <div class="event-card-footer d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-1 text-muted" style="font-size:0.8rem;">
+                                <i class="bi bi-people-fill text-accent"></i>
+                                <span>@ev.ParticipantCount registered</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-1 text-muted" style="font-size:0.8rem;">
+                                <i class="bi bi-clock"></i>
+                                <span>@ev.StartTime.ToString(@"hh\:mm")</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private bool _loading = true;
+    private List<EventListDto> _events = [];
+    private (int TotalEvents, int UpcomingEvents, int TotalRegistrations, int TotalVenues) _stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _events = (await EventService.GetUpcomingEventsAsync()).ToList();
+            var venues = await VenueService.GetAllVenuesAsync();
+            _stats = (
+                _events.Count,
+                _events.Count(e => e.EventDate > DateTime.UtcNow),
+                _events.Sum(e => e.ParticipantCount),
+                venues.Count()
+            );
+        }
+        catch { }
+        finally { _loading = false; }
+    }
+
+    void NavigateTo(Guid id) => Nav.NavigateTo("/events/" + id);
+}

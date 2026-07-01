@@ -1,0 +1,140 @@
+@page "/admin/analytics"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject IEventService EventService
+@inject IRegistrationService RegistrationService
+@inject IParticipantService ParticipantService
+@inject IVenueService VenueService
+
+<PageTitle>Analytics — Admin</PageTitle>
+
+<div class="container">
+    <div class="breadcrumb-bar">
+        <a href="/admin/dashboard"><i class="bi bi-grid-fill me-1"></i>Admin Dashboard</a>
+        <span class="sep">/</span>
+        <span class="current">Analytics</span>
+    </div>
+    <div class="page-header">
+        <h1><i class="bi bi-bar-chart-fill me-2"></i>Analytics</h1>
+        <p>Platform insights and event statistics</p>
+    </div>
+
+    @if (_loading) { <LoadingSpinner /> }
+    else
+    {
+        <!-- Top Stats -->
+        <div class="row g-3 mb-4 fade-in">
+            <div class="col-6 col-md-3">
+                <div class="stat-card accent text-center">
+                    <div class="stat-number text-accent">@_totalEvents</div>
+                    <div class="stat-label">Total Events</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-card success text-center">
+                    <div class="stat-number" style="color:var(--success);">@_totalParticipants</div>
+                    <div class="stat-label">Participants</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-card warning text-center">
+                    <div class="stat-number" style="color:var(--warning);">@_totalRegistrations</div>
+                    <div class="stat-label">Registrations</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-card info text-center">
+                    <div class="stat-number" style="color:var(--info);">@_totalVenues</div>
+                    <div class="stat-label">Venues</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Events by Status + Top Events by Registrations -->
+        <div class="row g-4 mb-4">
+            <div class="col-md-5">
+                <div class="glass-card p-4 h-100">
+                    <h5 class="section-title">Events by Status</h5>
+                    @foreach (var kv in _eventsByStatus)
+                    {
+                        var pct = _totalEvents > 0 ? (int)(kv.Value * 100.0 / _totalEvents) : 0;
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-secondary" style="font-size:0.875rem;">@kv.Key</span>
+                                <span class="fw-bold text-accent" style="font-size:0.875rem;">@kv.Value</span>
+                            </div>
+                            <div class="progress" style="height:6px;background:var(--border-color);">
+                                <div class="progress-bar" style="width:@pct%;background:var(--accent);border-radius:999px;"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-md-7">
+                <div class="glass-card p-4 h-100">
+                    <h5 class="section-title">Top Events by Registrations</h5>
+                    @foreach (var ev in _topEvents)
+                    {
+                        var maxReg = _topEvents.Max(e => e.ParticipantCount);
+                        var pct = maxReg > 0 ? (int)(ev.ParticipantCount * 100.0 / maxReg) : 0;
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-secondary" style="font-size:0.82rem;">@(ev.EventName.Length > 35 ? ev.EventName[..35] + "…" : ev.EventName)</span>
+                                <span class="fw-bold text-accent" style="font-size:0.82rem;">@ev.ParticipantCount</span>
+                            </div>
+                            <div class="progress" style="height:5px;background:var(--border-color);">
+                                <div class="progress-bar" style="width:@pct%;background:linear-gradient(90deg,var(--accent),var(--accent-light));border-radius:999px;"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Venue utilisation -->
+        <div class="glass-card p-4 fade-in">
+            <h5 class="section-title">Venue Capacity Overview</h5>
+            <div class="row g-3">
+                @foreach (var v in _venues)
+                {
+                    <div class="col-sm-6 col-lg-4">
+                        <div class="p-3 rounded" style="background:var(--bg-card);">
+                            <div class="fw-bold mb-1" style="font-size:0.875rem;">@v.VenueName</div>
+                            <div class="text-muted mb-2" style="font-size:0.78rem;">Capacity: @v.Capacity</div>
+                            <div class="text-muted" style="font-size:0.78rem;"><i class="bi bi-geo-alt me-1"></i>@v.Address</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _loading = true;
+    private int _totalEvents, _totalParticipants, _totalRegistrations, _totalVenues;
+    private Dictionary<string, int> _eventsByStatus = [];
+    private List<EventListDto> _topEvents = [];
+    private List<VenueDetailDto> _venues = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var events = (await EventService.GetUpcomingEventsAsync()).ToList();
+            var participants = (await ParticipantService.GetAllParticipantsAsync()).ToList();
+            var venues = (await VenueService.GetAllVenuesAsync()).ToList();
+
+            _totalEvents = events.Count;
+            _totalParticipants = participants.Count;
+            _totalRegistrations = events.Sum(e => e.ParticipantCount);
+            _totalVenues = venues.Count;
+            _venues = venues;
+            _topEvents = events.OrderByDescending(e => e.ParticipantCount).Take(7).ToList();
+            _eventsByStatus = events.GroupBy(e => e.Status.ToString())
+                .ToDictionary(g => g.Key, g => g.Count());
+        }
+        finally { _loading = false; }
+    }
+}

@@ -1,0 +1,46 @@
+@if (IsVisible)
+{
+    <div class="alert alert-@TypeClass alert-dismissible fade-in" role="alert">
+        <i class="bi bi-@IconClass me-2"></i>@Message
+        <button type="button" class="btn-close" @onclick="Dismiss"></button>
+    </div>
+}
+
+@code {
+    [Parameter] public string Message { get; set; } = string.Empty;
+    [Parameter] public string Type { get; set; } = "info"; // success | danger | warning | info
+    [Parameter] public bool AutoDismiss { get; set; } = false;
+    [Parameter] public int DismissAfterMs { get; set; } = 4000;
+
+    private bool IsVisible = false;
+
+
+    string TypeClass => Type;
+    string IconClass => Type switch
+    {
+        "success" => "check-circle-fill",
+        "danger"  => "exclamation-triangle-fill",
+        "warning" => "exclamation-circle-fill",
+        _         => "info-circle-fill"
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && AutoDismiss)
+        {
+            await Task.Delay(DismissAfterMs);
+            IsVisible = false;
+            StateHasChanged();
+        }
+    }
+
+    void Dismiss() => IsVisible = false;
+
+    public void Show(string message, string type = "info")
+    {
+        Message = message;
+        Type = type;
+        IsVisible = true;
+        StateHasChanged();
+    }
+}

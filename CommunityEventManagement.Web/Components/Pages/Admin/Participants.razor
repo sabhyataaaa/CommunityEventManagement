@@ -1,0 +1,98 @@
+@page "/admin/participants"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject IParticipantService ParticipantService
+
+<PageTitle>Participants — Admin</PageTitle>
+
+<div class="container">
+    <div class="breadcrumb-bar">
+        <a href="/admin/dashboard"><i class="bi bi-grid-fill me-1"></i>Admin Dashboard</a>
+        <span class="sep">/</span>
+        <span class="current">Participants</span>
+    </div>
+    <div class="page-header">
+        <h1><i class="bi bi-people-fill me-2"></i>Participants</h1>
+        <p>All registered members of the platform</p>
+    </div>
+
+    <AlertMessage @ref="_alert" />
+    <ConfirmDialog @ref="_confirm" Title="Remove Participant" Message="Remove this participant? Their registrations will also be cancelled."
+                   OnConfirmed="ConfirmDelete" />
+
+    @if (_loading) { <LoadingSpinner /> }
+    else
+    {
+        <div class="glass-card p-3 mb-3">
+            <input class="form-control" placeholder="Search by name or email..." @bind="_search" @bind:event="oninput" />
+        </div>
+
+        var filtered = _participants.Where(p =>
+            string.IsNullOrEmpty(_search) ||
+            p.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+            p.Email.Contains(_search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        <div class="table-responsive glass-card p-0 fade-in">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Role</th>
+                        <th>Joined</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in filtered)
+                    {
+                        <tr>
+                            <td class="fw-bold" style="font-size:0.875rem;">@p.FullName</td>
+                            <td class="text-muted" style="font-size:0.82rem;">@p.Email</td>
+                            <td class="text-muted" style="font-size:0.82rem;">@(p.PhoneNumber ?? "—")</td>
+                            <td>
+                                <span class="badge @(p.Role == "Admin" ? "badge-registered" : "badge-scheduled")">@p.Role</span>
+                            </td>
+                            <td class="text-muted" style="font-size:0.82rem;">@p.CreatedDate.ToString("MMM d, yyyy")</td>
+                            <td>
+                                <button class="btn btn-sm btn-danger" @onclick="() => AskDelete(p.ParticipantId)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="text-muted mt-2" style="font-size:0.8rem;">@filtered.Count participant(s)</p>
+    }
+</div>
+
+@code {
+    private bool _loading = true;
+    private List<ParticipantDetailDto> _participants = [];
+    private string _search = "";
+    private Guid _deleteId;
+    private AlertMessage _alert = null!;
+    private ConfirmDialog _confirm = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _participants = (await ParticipantService.GetAllParticipantsAsync()).ToList();
+        _loading = false;
+    }
+
+    void AskDelete(Guid id) { _deleteId = id; _confirm.Show(); }
+
+    async Task ConfirmDelete()
+    {
+        try
+        {
+            await ParticipantService.DeleteParticipantAsync(_deleteId);
+            _participants.RemoveAll(p => p.ParticipantId == _deleteId);
+            _alert.Show("Participant removed.", "success");
+        }
+        catch (Exception ex) { _alert.Show(ex.Message, "danger"); }
+    }
+}

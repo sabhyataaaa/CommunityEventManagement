@@ -1,0 +1,255 @@
+@page "/admin/events/create"
+@page "/admin/events/edit/{EventId:guid}"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject IEventService EventService
+@inject IVenueService VenueService
+@inject IActivityService ActivityService
+@inject NavigationManager Nav
+
+<PageTitle>@(IsEdit ? "Edit Event" : "Create Event") — Admin</PageTitle>
+
+<div class="container" style="max-width:760px;">
+    <div class="breadcrumb-bar">
+        <a href="/admin/dashboard"><i class="bi bi-grid-fill me-1"></i>Admin Dashboard</a>
+        <span class="sep">/</span>
+        <a href="/admin/events">Events</a>
+        <span class="sep">/</span>
+        <span class="current">@(IsEdit ? "Edit Event" : "Create Event")</span>
+    </div>
+    <div class="page-header">
+        <div class="d-flex align-items-center gap-3">
+            <a href="/admin/events" class="btn btn-sm btn-outline-light">
+                <i class="bi bi-arrow-left me-1"></i>Back
+            </a>
+            <div>
+                <h1>@(IsEdit ? "Edit Event" : "Create New Event")</h1>
+                <p class="mb-0">Fill in the event details below</p>
+            </div>
+        </div>
+    </div>
+
+    <AlertMessage @ref="_alert" />
+
+    @if (_loading) { <LoadingSpinner /> }
+    else
+    {
+        <div class="glass-card p-4 fade-in">
+            <EditForm Model="_model" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label">Event Name *</label>
+                        <InputText class="form-control" @bind-Value="_model.EventName" placeholder="Annual Tech Conference 2026" />
+                        <ValidationMessage For="() => _model.EventName" class="text-danger" style="font-size:0.78rem;" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Description *</label>
+                        <InputTextArea class="form-control" rows="4" @bind-Value="_model.Description" placeholder="Describe the event..." />
+                        <ValidationMessage For="() => _model.Description" class="text-danger" style="font-size:0.78rem;" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Event Date *</label>
+                        <InputDate class="form-control" @bind-Value="_model.EventDate" />
+                        <ValidationMessage For="() => _model.EventDate" class="text-danger" style="font-size:0.78rem;" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Start Time *</label>
+                        <input type="time" class="form-control" value="@_model.StartTime.ToString(@"hh\:mm")"
+                               @onchange="OnStartTimeChange" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">End Time *</label>
+                        <input type="time" class="form-control" value="@_model.EndTime.ToString(@"hh\:mm")"
+                               @onchange="OnEndTimeChange" />
+                    </div>
+
+                    @if (IsEdit)
+                    {
+                        <div class="col-md-6">
+                            <label class="form-label">Status</label>
+                            <InputSelect class="form-select" @bind-Value="_editStatus">
+                                @foreach (var s in Enum.GetValues<Domain.Enums.EventStatus>())
+                                {
+                                    <option value="@s">@s</option>
+                                }
+                            </InputSelect>
+                        </div>
+                    }
+
+                    <!-- Venue — single selection -->
+                    <div class="col-12">
+                        <label class="form-label">
+                            Venue
+                            <span class="text-muted ms-1" style="font-size:0.78rem;">(one per event)</span>
+                        </label>
+                        <select class="form-select" value="@_selectedVenueId" @onchange="OnVenueChange">
+                            <option value="">— No venue selected —</option>
+                            @foreach (var v in _venues)
+                            {
+                                <option value="@v.VenueId">@v.VenueName (cap: @v.Capacity)</option>
+                            }
+                        </select>
+                        @if (_selectedVenueId.HasValue)
+                        {
+                            var sel = _venues.FirstOrDefault(v => v.VenueId == _selectedVenueId.Value);
+                            if (sel != null)
+                            {
+                                <div class="mt-2 d-flex align-items-center gap-2" style="font-size:0.82rem;color:var(--accent-light);">
+                                    <i class="bi bi-geo-alt-fill"></i>
+                                    <span>@sel.VenueName</span>
+                                    <span class="text-muted">— @sel.Address</span>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <!-- Activities — multi-select checkboxes kept as activities can have many per event -->
+                    <div class="col-12">
+                        <label class="form-label">Activities</label>
+                        <div class="row g-2">
+                            @foreach (var a in _activities)
+                            {
+                                <div class="col-sm-6">
+                                    <div class="form-check d-flex align-items-center gap-2 p-2 rounded" style="background:var(--bg-card);">
+                                        <input class="form-check-input" type="checkbox" id="a-@a.ActivityId"
+                                               checked="@_selectedActivityIds.Contains(a.ActivityId)"
+                                               @onchange="() => ToggleActivity(a.ActivityId)" />
+                                        <label class="form-check-label" for="a-@a.ActivityId" style="font-size:0.875rem;">
+                                            <span class="badge" style="background:rgba(245,158,11,0.18);color:var(--accent-light);">@a.ActivityType</span>
+                                            @a.ActivityName
+                                        </label>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="col-12 d-flex gap-2 justify-content-end pt-2">
+                        <a href="/admin/events" class="btn btn-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-primary px-4" disabled="@_saving">
+                            @if (_saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                            <i class="bi bi-check-lg me-1"></i>@(IsEdit ? "Update Event" : "Create Event")
+                        </button>
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid? EventId { get; set; }
+    private bool IsEdit => EventId.HasValue;
+
+    private CreateEventDto _model = new()
+    {
+        EventDate = DateTime.Today.AddDays(7),
+        StartTime  = new TimeSpan(9, 0, 0),
+        EndTime    = new TimeSpan(18, 0, 0)
+    };
+    private Domain.Enums.EventStatus _editStatus = Domain.Enums.EventStatus.Scheduled;
+    private bool _loading = true, _saving;
+    private List<VenueDetailDto>    _venues     = [];
+    private List<ActivityDetailDto> _activities = [];
+
+    // Venue: single selection
+    private Guid? _selectedVenueId;
+
+    // Activities: still multi-select (an event can span multiple activity types)
+    private HashSet<Guid> _selectedActivityIds = [];
+
+    private AlertMessage _alert = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _venues     = (await VenueService.GetAllVenuesAsync()).ToList();
+        _activities = (await ActivityService.GetAllActivitiesAsync()).ToList();
+
+        if (IsEdit)
+        {
+            var ev = await EventService.GetEventAsync(EventId!.Value);
+            if (ev != null)
+            {
+                _model = new CreateEventDto
+                {
+                    EventName   = ev.EventName,
+                    Description = ev.Description,
+                    EventDate   = ev.EventDate,
+                    StartTime   = ev.StartTime,
+                    EndTime     = ev.EndTime,
+                    ActivityIds = ev.Activities.Select(a => a.ActivityId).ToList()
+                };
+                _editStatus = ev.Status;
+
+                // Load the single venue (take the first one if multiple were somehow stored)
+                _selectedVenueId      = ev.Venues.FirstOrDefault()?.VenueId;
+                _selectedActivityIds  = [.. ev.Activities.Select(a => a.ActivityId)];
+            }
+        }
+        _loading = false;
+    }
+
+    void OnVenueChange(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+            _selectedVenueId = id;
+        else
+            _selectedVenueId = null;
+    }
+
+    void ToggleActivity(Guid id)
+    {
+        if (!_selectedActivityIds.Remove(id)) _selectedActivityIds.Add(id);
+    }
+
+    void OnStartTimeChange(ChangeEventArgs e)
+    {
+        if (TimeSpan.TryParse(e.Value?.ToString(), out var t)) _model.StartTime = t;
+    }
+
+    void OnEndTimeChange(ChangeEventArgs e)
+    {
+        if (TimeSpan.TryParse(e.Value?.ToString(), out var t)) _model.EndTime = t;
+    }
+
+    async Task HandleSubmit()
+    {
+        _saving = true;
+        try
+        {
+            // Single venue → at most one entry in VenueIds
+            _model.VenueIds    = _selectedVenueId.HasValue ? [_selectedVenueId.Value] : [];
+            _model.ActivityIds = [.. _selectedActivityIds];
+
+            if (IsEdit)
+            {
+                var updateDto = new UpdateEventDto
+                {
+                    EventId     = EventId!.Value,
+                    EventName   = _model.EventName,
+                    Description = _model.Description,
+                    EventDate   = _model.EventDate,
+                    StartTime   = _model.StartTime,
+                    EndTime     = _model.EndTime,
+                    Status      = _editStatus,
+                    VenueIds    = _model.VenueIds,
+                    ActivityIds = _model.ActivityIds
+                };
+                await EventService.UpdateEventAsync(updateDto);
+            }
+            else
+            {
+                await EventService.CreateEventAsync(_model);
+            }
+            Nav.NavigateTo("/admin/events");
+        }
+        catch (Exception ex)
+        {
+            // Show the inner exception for actionable detail (e.g. DB constraint messages)
+            var msg = ex.InnerException?.Message ?? ex.Message;
+            _alert.Show(msg, "danger");
+        }
+        finally { _saving = false; }
+    }
+}

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CommunityEventManagement.Domain\CommunityEventManagement.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      Npgsql 9.0.4 is the latest stable release for .NET 9.
+      (Npgsql 10.x targets .NET 10 only — cannot be used here.)
+
+      We also explicitly reference Microsoft.EntityFrameworkCore 9.0.6 to override the
+      transitive 9.0.4 that Npgsql pulls in. This eliminates the MSB3277 version-conflict
+      warning that appears when Business pins 9.0.6 but Data would otherwise resolve 9.0.4.
+    -->
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.6" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.6">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.6" />
+  </ItemGroup>
+
+</Project>

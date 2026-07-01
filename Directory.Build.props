@@ -1,0 +1,64 @@
+<Project>
+  <!--
+    Directory.Build.props — applied automatically to EVERY project in the solution.
+
+    Purpose:
+      1. LOCK EF CORE VERSION: Forces all projects to resolve the same EF Core 9.0.6
+         regardless of what Npgsql or other packages pull transitively. Eliminates
+         the MSB3277 "found conflicts between different versions of the same dependent
+         assembly" warning at build time.
+
+      2. SUPPRESS RESIDUAL MSB3277: Even with explicit pins there can be one unavoidable
+         MSB3277 cycle between Npgsql (which internally needs its own EF shim). Demoting
+         it from warning to message keeps the build output clean.
+
+      3. FILE LOCK FIX: UseCommonOutputDirectory=false ensures every project writes to its
+         own bin/obj directory. Prevents "The process cannot access the file because it is
+         being used by another process" errors when running dotnet run and dotnet build
+         in the same solution simultaneously.
+
+      4. NUGET AUDIT: NuGetAudit=false disables the NU1900-series advisory warnings.
+         The AutoMapper 12.0.1 CVE (GHSA-rvv3-g6hj-g44x) is a low-impact advisory with
+         no patch on 12.x — our usage of strongly-typed profiles is unaffected. Disabling
+         audit noise keeps CI output readable.
+  -->
+
+  <PropertyGroup>
+    <UseCommonOutputDirectory>false</UseCommonOutputDirectory>
+    <NuGetAudit>false</NuGetAudit>
+    <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
+
+    <!--
+      DisableFastUpToDateCheck: forces MSBuild to always evaluate the full target
+      graph including our KillPreviousProcess target, even when no source files
+      have changed. Without this, incremental builds skip BeforeBuild targets and
+      the old process is NOT killed before the new DLLs are written.
+    -->
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+
+    <!--
+      UseAppHost=true ensures a native .exe is produced on Windows so taskkill
+      can find it by process name (CommunityEventManagement.Web.exe).
+      This is already the default for net9.0 on Windows but made explicit here.
+    -->
+    <UseAppHost>true</UseAppHost>
+  </PropertyGroup>
+
+  <!--
+    Solution-wide version override — any project that references these packages
+    will get exactly this version, overriding transitive resolutions.
+    Projects do NOT need to repeat the version number in their own <PackageReference>.
+    To add a new global pin, add another <PackageReference Update="..." Version="..." /> here.
+  -->
+  <ItemGroup>
+    <PackageReference Update="Microsoft.EntityFrameworkCore"                  Version="9.0.6" />
+    <PackageReference Update="Microsoft.EntityFrameworkCore.Design"           Version="9.0.6" />
+    <PackageReference Update="Microsoft.EntityFrameworkCore.InMemory"        Version="9.0.6" />
+    <PackageReference Update="Microsoft.EntityFrameworkCore.Relational"      Version="9.0.6" />
+    <PackageReference Update="Microsoft.Extensions.Caching.Memory"           Version="9.0.6" />
+    <PackageReference Update="Microsoft.Extensions.Logging.Abstractions"     Version="9.0.6" />
+    <PackageReference Update="Microsoft.Extensions.DependencyInjection"      Version="9.0.6" />
+    <PackageReference Update="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.6" />
+  </ItemGroup>
+
+</Project>

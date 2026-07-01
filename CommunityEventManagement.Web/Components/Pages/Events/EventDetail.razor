@@ -1,0 +1,238 @@
+@page "/events/{EventId:guid}"
+@rendermode InteractiveServer
+@inject IEventService EventService
+@inject IRegistrationService RegistrationService
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>@(_event?.EventName ?? "Event Details") — Community Events</PageTitle>
+
+@if (_loading)
+{
+    <div class="container"><LoadingSpinner /></div>
+}
+else if (_event == null)
+{
+    <div class="container">
+        <div class="empty-state">
+            <div class="empty-icon"><i class="bi bi-calendar-x"></i></div>
+            <h5>Event not found</h5>
+            <a href="/events" class="btn btn-primary mt-3">Back to Events</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container fade-in">
+        <div class="breadcrumb-bar">
+            <a href="/events"><i class="bi bi-calendar-event me-1"></i>Events</a>
+            <span class="sep">/</span>
+            <span class="current">@_event.EventName</span>
+        </div>
+        <a href="/events" class="btn btn-sm btn-outline-light mb-3">
+            <i class="bi bi-arrow-left me-1"></i>Back to Events
+        </a>
+
+        <!-- Header -->
+        <div class="page-header mb-4">
+            <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+                <div>
+                    <div class="mb-2">
+                        <span class="badge badge-@_event.Status.ToString().ToLower() me-2">@_event.Status</span>
+                        <span class="text-muted" style="font-size:0.8rem;">
+                            <i class="bi bi-calendar me-1"></i>@_event.EventDate.ToString("dddd, MMMM d yyyy")
+                        </span>
+                    </div>
+                    <h1>@_event.EventName</h1>
+                    <p class="mb-0">
+                        <i class="bi bi-clock me-1"></i>
+                        @_event.StartTime.ToString(@"hh\:mm") – @_event.EndTime.ToString(@"hh\:mm")
+                    </p>
+                </div>
+                <AuthorizeView>
+                    <Authorized>
+                        @if (_event.EventDate > DateTime.UtcNow && _event.Status != Domain.Enums.EventStatus.Cancelled)
+                        {
+                            @if (_alreadyRegistered)
+                            {
+                                <div>
+                                    <span class="badge badge-registered px-3 py-2 fs-6">
+                                        <i class="bi bi-check-circle me-1"></i>Registered
+                                    </span>
+                                    <button class="btn btn-sm btn-danger ms-2" @onclick="CancelRegistration">Cancel</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <button class="btn btn-primary px-4" @onclick="Register" disabled="@_registering">
+                                    @if (_registering) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                                    <i class="bi bi-person-plus me-1"></i>Register Now
+                                </button>
+                            }
+                        }
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/login" class="btn btn-outline-primary">
+                            <i class="bi bi-box-arrow-in-right me-1"></i>Login to Register
+                        </a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </div>
+
+        <AlertMessage @ref="_alert" />
+
+        <div class="row g-4">
+            <!-- Description + Activities -->
+            <div class="col-lg-8">
+                <div class="glass-card p-4 mb-4">
+                    <h5 class="section-title">About this Event</h5>
+                    <p class="text-secondary" style="line-height:1.8;">@_event.Description</p>
+                </div>
+
+                @if (_event.Activities.Any())
+                {
+                    <div class="glass-card p-4">
+                        <h5 class="section-title"><i class="bi bi-lightning-fill text-accent me-2"></i>Activities</h5>
+                        <div class="row g-2">
+                            @foreach (var act in _event.Activities)
+                            {
+                                <div class="col-sm-6">
+                                    <div class="d-flex align-items-center gap-2 p-2 rounded" style="background:var(--bg-card);">
+                                        <span class="badge" style="background:rgba(108,99,255,0.2);color:var(--accent-light);">@act.ActivityType</span>
+                                        <span style="font-size:0.875rem;">@act.ActivityName</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Sidebar info -->
+            <div class="col-lg-4">
+                <!-- Venues -->
+                @if (_event.Venues.Any())
+                {
+                    <div class="glass-card p-4 mb-3">
+                        <h6 class="section-title"><i class="bi bi-geo-alt-fill text-accent me-2"></i>Venue(s)</h6>
+                        @foreach (var v in _event.Venues)
+                        {
+                            <div class="mb-3">
+                                <div class="fw-600">@v.VenueName</div>
+                                <div class="text-muted" style="font-size:0.82rem;">
+                                    <i class="bi bi-pin-map me-1"></i>@v.Address
+                                </div>
+                                <div class="text-muted" style="font-size:0.82rem;">
+                                    <i class="bi bi-people me-1"></i>Capacity: @v.Capacity
+                                </div>
+                                @if (!string.IsNullOrEmpty(v.ContactPerson))
+                                {
+                                    <div class="text-muted" style="font-size:0.82rem;">
+                                        <i class="bi bi-person me-1"></i>@v.ContactPerson &bull; @v.PhoneNumber
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+
+                <!-- Stats -->
+                <div class="glass-card p-4">
+                    <h6 class="section-title"><i class="bi bi-bar-chart-fill text-accent me-2"></i>Registration</h6>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted" style="font-size:0.875rem;">Registered</span>
+                        <span class="fw-bold text-accent">@_event.ParticipantCount</span>
+                    </div>
+                    @if (_event.Venues.Any())
+                    {
+                        var cap = _event.Venues.Min(v => v.Capacity);
+                        var pct = Math.Min(100, (int)(_event.ParticipantCount * 100.0 / cap));
+                        <div class="progress mb-1" style="height:6px;background:var(--border-color);">
+                            <div class="progress-bar" style="width:@pct%;background:var(--accent);border-radius:999px;"></div>
+                        </div>
+                        <div class="text-muted" style="font-size:0.78rem;">@_event.ParticipantCount / @cap spots filled</div>
+                    }
+                    <hr style="border-color:var(--border-color);" />
+                    <div class="text-muted" style="font-size:0.82rem;">
+                        <i class="bi bi-calendar-check me-1"></i>Created @_event.CreatedDate.ToString("MMM d, yyyy")
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid EventId { get; set; }
+
+    private bool _loading = true;
+    private bool _registering;
+    private bool _alreadyRegistered;
+    private EventDetailDto? _event;
+    private Guid? _currentParticipantId;
+    private Guid? _currentRegistrationId;
+    private AlertMessage _alert = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _event = await EventService.GetEventAsync(EventId);
+            var authState = await AuthState.GetAuthenticationStateAsync();
+            var user = authState.User;
+            if (user.Identity?.IsAuthenticated == true)
+            {
+                var idClaim = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (Guid.TryParse(idClaim, out var pid))
+                {
+                    _currentParticipantId = pid;
+                    var myRegs = await RegistrationService.GetParticipantRegistrationsAsync(pid);
+                    var existing = myRegs.FirstOrDefault(r => r.EventId == EventId &&
+                        r.Status != Domain.Enums.RegistrationStatus.Cancelled);
+                    _alreadyRegistered = existing != null;
+                    _currentRegistrationId = existing?.RegistrationId;
+                }
+            }
+        }
+        finally { _loading = false; }
+    }
+
+    async Task Register()
+    {
+        if (_currentParticipantId == null) { Nav.NavigateTo("/login"); return; }
+        _registering = true;
+        try
+        {
+            await RegistrationService.RegisterForEventAsync(new RegisterForEventDto
+            {
+                EventId = EventId,
+                ParticipantId = _currentParticipantId.Value
+            });
+            _alreadyRegistered = true;
+            _event = await EventService.GetEventAsync(EventId);
+            _alert.Show("Successfully registered for this event!", "success");
+        }
+        catch (Exception ex)
+        {
+            _alert.Show(ex.Message, "danger");
+        }
+        finally { _registering = false; }
+    }
+
+    async Task CancelRegistration()
+    {
+        if (_currentRegistrationId == null) return;
+        try
+        {
+            await RegistrationService.CancelRegistrationAsync(_currentRegistrationId.Value);
+            _alreadyRegistered = false;
+            _event = await EventService.GetEventAsync(EventId);
+            _alert.Show("Registration cancelled.", "warning");
+        }
+        catch (Exception ex)
+        {
+            _alert.Show(ex.Message, "danger");
+        }
+    }
+}

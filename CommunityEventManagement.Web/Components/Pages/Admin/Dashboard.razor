@@ -1,0 +1,216 @@
+@page "/admin/dashboard"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@inject IEventService EventService
+@inject IParticipantService ParticipantService
+@inject IRegistrationService RegistrationService
+@inject IVenueService VenueService
+@inject IActivityService ActivityService
+
+<PageTitle>Admin Dashboard — Community Events</PageTitle>
+
+<div class="container-fluid">
+    <div class="breadcrumb-bar">
+        <i class="bi bi-grid-fill"></i>
+        <span class="current">Admin Dashboard</span>
+    </div>
+
+    <div class="page-header">
+        <h1><i class="bi bi-grid-fill me-2"></i>Admin Dashboard</h1>
+        <p>System overview and quick actions</p>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingSpinner />
+    }
+    else
+    {
+        <!-- Main Layout: Sidebar + Content -->
+        <div class="admin-dashboard-layout">
+
+            <!-- LEFT SIDEBAR: Quick Actions -->
+            <div class="admin-sidebar-actions">
+                <div class="glass-card p-4">
+                    <h5 class="section-title mb-4">Quick Actions</h5>
+                    <div class="d-flex flex-column gap-3">
+                        <a href="/admin/events/create" class="btn btn-primary">
+                            <i class="bi bi-plus-circle me-2"></i>Create Event
+                        </a>
+                        <a href="/admin/venues" class="btn btn-outline-primary">
+                            <i class="bi bi-building me-2"></i>Manage Venues
+                        </a>
+                        <a href="/admin/activities" class="btn btn-outline-primary">
+                            <i class="bi bi-lightning me-2"></i>Manage Activities
+                        </a>
+                        <a href="/admin/participants" class="btn btn-outline-primary">
+                            <i class="bi bi-people me-2"></i>View Participants
+                        </a>
+                        <a href="/admin/registrations" class="btn btn-outline-primary">
+                            <i class="bi bi-clipboard-check me-2"></i>Registrations
+                        </a>
+                        <a href="/admin/analytics" class="btn btn-outline-primary">
+                            <i class="bi bi-bar-chart me-2"></i>Analytics
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT CONTENT: Stats + Events -->
+            <div class="admin-content">
+
+                <!-- Stats Row -->
+                <div class="row g-3 mb-4 fade-in">
+                    <div class="col-6 col-md-3">
+                        <div class="stat-card accent">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-muted" style="font-size:0.78rem;text-transform:uppercase;letter-spacing:.05em;">Events</span>
+                                <i class="bi bi-calendar-event" style="color:var(--accent-light);font-size:1.2rem;"></i>
+                            </div>
+                            <div class="stat-number text-accent">@_totalEvents</div>
+                            <div class="stat-label">Total Events</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="stat-card success">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-muted" style="font-size:0.78rem;text-transform:uppercase;letter-spacing:.05em;">Members</span>
+                                <i class="bi bi-people" style="color:var(--success);font-size:1.2rem;"></i>
+                            </div>
+                            <div class="stat-number" style="color:var(--success);">@_totalParticipants</div>
+                            <div class="stat-label">Participants</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="stat-card warning">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-muted" style="font-size:0.78rem;text-transform:uppercase;letter-spacing:.05em;">Venues</span>
+                                <i class="bi bi-building" style="color:var(--warning);font-size:1.2rem;"></i>
+                            </div>
+                            <div class="stat-number" style="color:var(--warning);">@_totalVenues</div>
+                            <div class="stat-label">Venues</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="stat-card info">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-muted" style="font-size:0.78rem;text-transform:uppercase;letter-spacing:.05em;">Activities</span>
+                                <i class="bi bi-lightning" style="color:var(--info);font-size:1.2rem;"></i>
+                            </div>
+                            <div class="stat-number" style="color:var(--info);">@_totalActivities</div>
+                            <div class="stat-label">Activities</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Events Table -->
+                <div class="glass-card p-4">
+                    <h5 class="section-title">Recent Upcoming Events</h5>
+                    @if (!_recentEvents.Any())
+                    {
+                        <p class="text-muted">No upcoming events.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Event</th>
+                                        <th>Date</th>
+                                        <th>Status</th>
+                                        <th>Registered</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var ev in _recentEvents.Take(8))
+                                    {
+                                        <tr>
+                                            <td style="font-size:0.875rem;font-weight:600;">@ev.EventName</td>
+                                            <td class="text-muted" style="font-size:0.82rem;">@ev.EventDate.ToString("MMM d")</td>
+                                            <td><span class="badge badge-@ev.Status.ToString().ToLower()">@ev.Status</span></td>
+                                            <td class="text-muted" style="font-size:0.82rem;">@ev.ParticipantCount</td>
+                                            <td>
+                                                <a href="/admin/events/edit/@ev.EventId" class="btn btn-sm btn-secondary py-0">Edit</a>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+
+        </div>
+    }
+</div>
+
+<style>
+    .admin-dashboard-layout {
+        display: grid;
+        grid-template-columns: 260px 1fr;
+        gap: 24px;
+        margin-top: 20px;
+    }
+
+    .admin-sidebar-actions {
+        position: sticky;
+        top: 80px;
+        height: 100%;
+        min-height: calc(100vh - 100px);
+    }
+
+        .admin-sidebar-actions .glass-card {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .admin-sidebar-actions .d-flex {
+            flex: 1;
+        }
+
+    .admin-content {
+        flex: 1;
+    }
+
+    /* Responsive */
+    @@media (max-width: 991.98px) {
+        .admin-dashboard-layout
+
+    {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-sidebar-actions {
+        position: relative;
+        top: 0;
+    }
+
+    }
+</style>
+
+@code {
+    private bool _loading = true;
+    private int _totalEvents, _totalParticipants, _totalVenues, _totalActivities;
+    private List<EventListDto> _recentEvents = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var events = await EventService.GetUpcomingEventsAsync();
+            var participants = await ParticipantService.GetAllParticipantsAsync();
+            var venues = await VenueService.GetAllVenuesAsync();
+            var activities = await ActivityService.GetAllActivitiesAsync();
+            _recentEvents = events.OrderBy(e => e.EventDate).ToList();
+            _totalEvents = _recentEvents.Count;
+            _totalParticipants = participants.Count();
+            _totalVenues = venues.Count();
+            _totalActivities = activities.Count();
+        }
+        finally { _loading = false; }
+    }
+}

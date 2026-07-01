@@ -1,0 +1,256 @@
+@page "/events"
+@rendermode InteractiveServer
+@inject IEventService EventService
+@inject IVenueService VenueService
+@inject IActivityService ActivityService
+@inject NavigationManager Nav
+
+<PageTitle>Events — Community Events</PageTitle>
+
+<div class="container">
+    <div class="breadcrumb-bar">
+        <a href="/"><i class="bi bi-house-fill me-1"></i>Home</a>
+        <span class="sep">/</span>
+        <span class="current">Events</span>
+    </div>
+    <div class="page-header">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+            <div>
+                <h1><i class="bi bi-calendar-event me-2"></i>All Events</h1>
+                <p>Discover and register for upcoming community events</p>
+            </div>
+            <AuthorizeView Roles="Admin">
+                <a href="/admin/events/create" class="btn btn-primary">
+                    <i class="bi bi-plus-lg me-1"></i>New Event
+                </a>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <!-- Filter Panel -->
+    <div class="glass-card p-3 mb-4">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">Search</label>
+                <input class="form-control" placeholder="Event name or description..." @bind="_filter.SearchTerm" @bind:event="oninput" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Date</label>
+                <input type="date" class="form-control" @bind="_selectedDate" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Venue</label>
+                <select class="form-select" @bind="_selectedVenueId">
+                    <option value="">All Venues</option>
+                    @foreach (var v in _venues)
+                    {
+                        <option value="@v.VenueId">@v.VenueName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Activity Type</label>
+                <select class="form-select" @bind="_selectedActivityType">
+                    <option value="">All Types</option>
+                    @foreach (var t in Enum.GetValues<ActivityType>())
+                    {
+                        <option value="@((int)t)">@t</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-1 d-flex gap-2">
+                <button class="btn btn-primary w-100" @onclick="ApplyFilter">
+                    <i class="bi bi-search"></i>
+                </button>
+                <button class="btn btn-secondary w-100" @onclick="ResetFilter">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results -->
+    @if (_loading)
+    {
+        <LoadingSpinner />
+    }
+    else if (!_events.Any())
+    {
+        <div class="empty-state">
+            <div class="empty-icon"><i class="bi bi-calendar-x"></i></div>
+            <h5>No Events Found</h5>
+            <p class="text-muted px-3" style="max-width: 600px; margin: 0.5rem auto 0;">@GetEmptyStateMessage()</p>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <span class="text-secondary" style="font-size:0.875rem;">@_events.Count event(s) found</span>
+        </div>
+        <div class="row g-4 fade-in">
+            @foreach (var ev in _pagedEvents)
+            {
+                var evRef = ev;
+                <div class="col-md-6 col-lg-4">
+                    <div class="event-card h-100" style="cursor:pointer;" @onclick="@(() => GoToEvent(evRef.EventId))">
+                        <div class="event-card-header d-flex align-items-start gap-3">
+                            <div class="event-date-badge">
+                                <span class="month">@ev.EventDate.ToString("MMM")</span>
+                                <span class="day">@ev.EventDate.Day</span>
+                            </div>
+                            <div class="flex-grow-1">
+                                <h5 class="mb-1 fw-bold" style="font-size:0.95rem;">@ev.EventName</h5>
+                                <span class="badge badge-@ev.Status.ToString().ToLower()">@ev.Status</span>
+                            </div>
+                        </div>
+                        <div class="event-card-body">
+                            <p class="text-secondary mb-2" style="font-size:0.82rem;line-height:1.5;">
+                                @(ev.Description.Length > 100 ? ev.Description[..100] + "…" : ev.Description)
+                            </p>
+                            @if (!string.IsNullOrEmpty(ev.VenueNames))
+                            {
+                                <div class="text-muted mb-1" style="font-size:0.8rem;">
+                                    <i class="bi bi-geo-alt-fill text-accent me-1"></i>@ev.VenueNames
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(ev.ActivityNames))
+                            {
+                                <div class="text-muted" style="font-size:0.8rem;">
+                                    <i class="bi bi-lightning-fill text-accent me-1"></i>@ev.ActivityNames
+                                </div>
+                            }
+                        </div>
+                        <div class="event-card-footer d-flex align-items-center justify-content-between">
+                            <div class="text-muted" style="font-size:0.78rem;">
+                                <i class="bi bi-people-fill text-accent me-1"></i>@ev.ParticipantCount registered
+                            </div>
+                            <div class="text-muted" style="font-size:0.78rem;">
+                                <i class="bi bi-clock me-1"></i>@ev.StartTime.ToString(@"hh\:mm") – @ev.EndTime.ToString(@"hh\:mm")
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Pagination -->
+        @if (_totalPages > 1)
+        {
+            <div class="d-flex justify-content-center mt-4">
+                <nav>
+                    <ul class="pagination">
+                        <li class="page-item @(_page == 1 ? "disabled" : "")">
+                            <button class="page-link" @onclick="() => SetPage(_page - 1)"><i class="bi bi-chevron-left"></i></button>
+                        </li>
+                        @for (int i = 1; i <= _totalPages; i++)
+                        {
+                            var p = i;
+                            <li class="page-item @(_page == p ? "active" : "")">
+                                <button class="page-link" @onclick="() => SetPage(p)">@p</button>
+                            </li>
+                        }
+                        <li class="page-item @(_page == _totalPages ? "disabled" : "")">
+                            <button class="page-link" @onclick="() => SetPage(_page + 1)"><i class="bi bi-chevron-right"></i></button>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private bool _loading = true;
+    private List<EventListDto> _events = [];
+    private List<VenueDetailDto> _venues = [];
+    private EventFilterDto _filter = new();
+    private DateTime? _selectedDate;
+    private string _selectedVenueId = "";
+    private string _selectedActivityType = "";
+    private int _page = 1;
+    private const int PageSize = 9;
+
+    private List<EventListDto> _pagedEvents => _events
+        .Skip((_page - 1) * PageSize).Take(PageSize).ToList();
+    private int _totalPages => (int)Math.Ceiling(_events.Count / (double)PageSize);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _venues = (await VenueService.GetAllVenuesAsync()).ToList();
+            await LoadEvents();
+        }
+        finally { _loading = false; }
+    }
+
+    async Task LoadEvents()
+    {
+        if (_selectedDate.HasValue)
+        {
+            var localDate = _selectedDate.Value.Date;
+            _filter.StartDate = DateTime.SpecifyKind(localDate, DateTimeKind.Utc);
+            _filter.EndDate = DateTime.SpecifyKind(localDate.AddDays(1).AddTicks(-1), DateTimeKind.Utc);
+        }
+        else
+        {
+            _filter.StartDate = null;
+            _filter.EndDate = null;
+        }
+
+        _filter.VenueId = string.IsNullOrEmpty(_selectedVenueId) ? null : Guid.Parse(_selectedVenueId);
+        _filter.ActivityType = string.IsNullOrEmpty(_selectedActivityType) ? null : (ActivityType)int.Parse(_selectedActivityType);
+        _events = (await EventService.FilterEventsAsync(_filter)).ToList();
+        _page = 1;
+    }
+
+    private string GetEmptyStateMessage()
+    {
+        var activeFilters = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(_filter.SearchTerm))
+        {
+            activeFilters.Add($"name/description matching \"{_filter.SearchTerm}\"");
+        }
+        if (_selectedDate.HasValue)
+        {
+            activeFilters.Add($"date \"{_selectedDate.Value.ToString("yyyy-MM-dd")}\"");
+        }
+        if (!string.IsNullOrEmpty(_selectedVenueId))
+        {
+            var venue = _venues.FirstOrDefault(v => v.VenueId == Guid.Parse(_selectedVenueId));
+            if (venue != null)
+            {
+                activeFilters.Add($"venue \"{venue.VenueName}\"");
+            }
+        }
+        if (!string.IsNullOrEmpty(_selectedActivityType))
+        {
+            var activityType = (ActivityType)int.Parse(_selectedActivityType);
+            activeFilters.Add($"activity type \"{activityType}\"");
+        }
+
+        if (activeFilters.Any())
+        {
+            return $"Sorry, no events found for the selected {string.Join(", ", activeFilters)}.";
+        }
+
+        return "Sorry, there are no upcoming events at the moment. Please check back later!";
+    }
+
+    async Task ApplyFilter() { _loading = true; await LoadEvents(); _loading = false; }
+
+    async Task ResetFilter()
+    {
+        _filter = new();
+        _selectedDate = null;
+        _selectedVenueId = "";
+        _selectedActivityType = "";
+        _loading = true;
+        await LoadEvents();
+        _loading = false;
+    }
+
+    void SetPage(int p) { _page = Math.Clamp(p, 1, _totalPages); }
+    void GoToEvent(Guid id) => Nav.NavigateTo("/events/" + id);
+}
